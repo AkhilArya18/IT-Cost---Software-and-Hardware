@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IT Cost Tracker | Executive Dashboard</title>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Icons -->
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <!-- Styles -->
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- External Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js" defer></script>
+    <script src="app.js" defer></script>
+</head>
+<body>
+    <div class="sidebar">
+        <div class="logo">
+            <i class='bx bxs-dashboard'></i>
+            <span>Aquera Dashboard</span>
+        </div>
+        <ul class="nav-links">
+            <li class="active" id="nav-dashboard">
+                <a href="#" onclick="switchTab('dashboard')">
+                    <i class='bx bx-grid-alt'></i>
+                    <span>Overview</span>
+                </a>
+            </li>
+            <li id="nav-hardware">
+                <a href="#" onclick="switchTab('hardware')">
+                    <i class='bx bx-desktop'></i>
+                    <span>Hardware</span>
+                </a>
+            </li>
+            <li id="nav-software">
+                <a href="#" onclick="switchTab('software')">
+                    <i class='bx bx-layer'></i>
+                    <span>Software</span>
+                </a>
+            </li>
+        </ul>
+        
+        <div class="sidebar-bottom">
+            <input type="file" id="excel-upload" accept=".xlsx, .xls">
+            <button class="action-btn btn-outline" onclick="document.getElementById('excel-upload').click()">
+                <i class='bx bx-upload'></i>
+                <span>Import Excel</span>
+            </button>
+            <button class="action-btn btn-primary" onclick="exportToExcel()">
+                <i class='bx bx-download'></i>
+                <span>Export Report</span>
+            </button>
+            <button class="btn-text" style="background: none; border: none; font-size: 12px; color: var(--accent-red); cursor: pointer; margin-top: 8px;" onclick="clearStoredData()">
+                Clear All Data
+            </button>
+        </div>
+    </div>
+
+    <main class="main-content">
+        <header>
+            <div class="header-title">
+                <h1 id="page-title">Executive Overview</h1>
+                <p id="page-subtitle">Detailed tracking of hardware inventory and software licenses.</p>
+            </div>
+            <div class="user-profile">
+                <div class="avatar"><i class='bx bx-user'></i></div>
+                <span>Admin Console</span>
+            </div>
+        </header>
+
+        <!-- DASHBOARD VIEW -->
+        <div id="view-dashboard" class="view-section active">
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon hw-icon"><i class='bx bx-landscape'></i></div>
+                    <div class="kpi-info">
+                        <h3>Hardware Investment</h3>
+                        <p id="kpi-hw-spend">$0</p>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon sw-icon"><i class='bx bx-code-alt'></i></div>
+                    <div class="kpi-info">
+                        <h3>SW Annual Run-rate</h3>
+                        <p id="kpi-sw-spend">$0</p>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon active-icon"><i class='bx bx-check-circle'></i></div>
+                    <div class="kpi-info">
+                        <h3>Active Subscriptions</h3>
+                        <p id="kpi-active-sw">0</p>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon warning-icon"><i class='bx bx-error-circle'></i></div>
+                    <div class="kpi-info">
+                        <h3>Renewals (30 Days)</h3>
+                        <p id="kpi-renewals">0</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="charts-grid" id="charts-container">
+                <div class="chart-container span-2">
+                    <div class="chart-header">
+                        <h2>Spend Distribution by Department</h2>
+                    </div>
+                    <div class="canvas-wrapper">
+                        <canvas id="chartDeptSpend"></canvas>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <div class="chart-header">
+                        <h2>HW vs SW Split</h2>
+                    </div>
+                    <div class="canvas-wrapper">
+                        <canvas id="chartTypeRatio"></canvas>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <div class="chart-header">
+                        <h2>Asset Status</h2>
+                    </div>
+                    <div class="canvas-wrapper">
+                        <canvas id="chartHwStatus"></canvas>
+                    </div>
+                </div>
+                <div class="chart-container span-2">
+                    <div class="chart-header">
+                        <h2>Software License Compliance</h2>
+                    </div>
+                    <div class="canvas-wrapper">
+                        <canvas id="chartSwUtilization"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div id="no-data-state" class="empty-state" style="display: none;">
+                <i class='bx bx-cloud-upload'></i>
+                <h2>No Data Imported</h2>
+                <p>Please upload your IT Cost Tracker Excel file to synchronize the dashboard.</p>
+            </div>
+        </div>
+
+        <!-- HARDWARE VIEW -->
+        <div id="view-hardware" class="view-section" style="display: none;">
+            <div class="table-container">
+                <div class="table-header">
+                    <h2>Hardware Register</h2>
+                    <div class="search-box">
+                        <i class='bx bx-search'></i>
+                        <input type="text" placeholder="Filter assets..." onkeyup="filterTable('hw-tbody', this.value)">
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Asset ID</th>
+                                <th>Category</th>
+                                <th>Vendor</th>
+                                <th>Assigned To</th>
+                                <th>Total Cost</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="hw-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- SOFTWARE VIEW -->
+        <div id="view-software" class="view-section" style="display: none;">
+            <div class="table-container">
+                <div class="table-header">
+                    <h2>Software Register</h2>
+                    <div class="search-box">
+                        <i class='bx bx-search'></i>
+                        <input type="text" placeholder="Filter licenses..." onkeyup="filterTable('sw-tbody', this.value)">
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>License ID</th>
+                                <th>Tool Name</th>
+                                <th>Department</th>
+                                <th>Seats (U/T)</th>
+                                <th>Annual Cost</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sw-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>
