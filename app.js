@@ -182,6 +182,9 @@ function updateTables() {
 
 // --- VISUALIZATIONS ---
 
+// Register the data labels plugin globally
+Chart.register(ChartDataLabels);
+
 function updateCharts() {
     if (hardwareData.length === 0 && softwareData.length === 0) return;
 
@@ -190,37 +193,16 @@ function updateCharts() {
         if (chartInstances[id]) chartInstances[id].destroy();
     };
 
-    // 1. Spend by Dept (Doughnut)
-    resetChart('chartDeptSpend');
-    const deptMap = {};
-    const process = (arr, costField) => {
-        arr.forEach(d => {
-            const dept = d.Department || 'Unassigned';
-            const cost = parseFloat(d[costField]) || 0;
-            deptMap[dept] = (deptMap[dept] || 0) + cost;
-        });
+    // Constant for label styling
+    const labelOptions = {
+        anchor: 'end',
+        align: 'end',
+        color: '#64748b',
+        font: { size: 10, weight: 'bold' },
+        formatter: (value) => value.toLocaleString()
     };
-    process(hardwareData, 'Total Cost');
-    process(softwareData, 'Annualized Cost');
 
-    chartInstances['chartDeptSpend'] = new Chart(document.getElementById('chartDeptSpend'), {
-        type: 'doughnut',
-        data: {
-            labels: Object.keys(deptMap),
-            datasets: [{
-                data: Object.values(deptMap),
-                backgroundColor: ['#2563eb', '#f97316', '#16a34a', '#8b5cf6', '#ef4444', '#06b6d4'],
-                hoverOffset: 15
-            }]
-        },
-        options: { 
-            maintainAspectRatio: false,
-            plugins: { legend: { position: 'right' } },
-            cutout: '65%'
-        }
-    });
-
-    // 2. HW vs SW (Bar)
+    // 1. Detailed HW vs SW Split (Primary Bar)
     resetChart('chartTypeRatio');
     const hwTotal = hardwareData.reduce((a, b) => a + (parseFloat(b['Total Cost']) || 0), 0);
     const swTotal = softwareData.reduce((a, b) => a + (parseFloat(b['Annualized Cost']) || 0), 0);
@@ -228,60 +210,102 @@ function updateCharts() {
     chartInstances['chartTypeRatio'] = new Chart(document.getElementById('chartTypeRatio'), {
         type: 'bar',
         data: {
-            labels: ['Hardware', 'Software'],
+            labels: ['Hardware Assets', 'Software Annual Run-rate'],
             datasets: [{
-                label: 'Investment',
                 data: [hwTotal, swTotal],
                 backgroundColor: ['#2563eb', '#f97316'],
-                borderRadius: 12
+                borderRadius: 8,
+                barThickness: 35
             }]
         },
         options: {
             maintainAspectRatio: false,
-            scales: { y: { beginAtZero: true } },
-            plugins: { legend: { display: false } }
+            layout: { padding: { top: 25 } },
+            scales: { 
+                y: { beginAtZero: true, grid: { display: false }, ticks: { display: false }, border: { display: false } },
+                x: { grid: { display: false }, border: { display: false }, ticks: { font: { weight: 'bold' } } }
+            },
+            plugins: { 
+                legend: { display: false },
+                datalabels: {
+                    ...labelOptions,
+                    formatter: (value) => '$' + Math.round(value).toLocaleString()
+                }
+            }
         }
     });
 
-    // 3. Status (Radar)
+    // 2. Asset Status (Horizontal Bar - Replaced Polar)
     resetChart('chartHwStatus');
     const statusMap = {};
     hardwareData.forEach(d => {
         const s = d.Status || 'Active';
         statusMap[s] = (statusMap[s] || 0) + 1;
     });
+
     chartInstances['chartHwStatus'] = new Chart(document.getElementById('chartHwStatus'), {
-        type: 'polarArea',
+        type: 'bar',
         data: {
             labels: Object.keys(statusMap),
             datasets: [{
                 data: Object.values(statusMap),
-                backgroundColor: ['rgba(37, 99, 235, 0.5)', 'rgba(249, 115, 22, 0.5)', 'rgba(220, 38, 38, 0.5)']
+                backgroundColor: ['rgba(37, 99, 235, 0.7)', 'rgba(249, 115, 22, 0.7)', 'rgba(220, 38, 38, 0.7)'],
+                borderRadius: 6
             }]
         },
-        options: { maintainAspectRatio: false }
+        options: {
+            indexAxis: 'y',
+            maintainAspectRatio: false,
+            layout: { padding: { right: 35 } },
+            scales: { 
+                x: { display: false },
+                y: { grid: { display: false }, border: { display: false } }
+            },
+            plugins: { 
+                legend: { display: false },
+                datalabels: labelOptions
+            }
+        }
     });
 
-    // 4. Compliance (Stacked Bar)
+    // 3. Software License Compliance (Detailed Bar)
     resetChart('chartSwUtilization');
-    const names = softwareData.slice(0, 8).map(d => d['Tool Name']);
-    const used = softwareData.slice(0, 8).map(d => parseInt(d['Seats Used']) || 0);
-    const total = softwareData.slice(0, 8).map(d => parseInt(d['Seats Purchased']) || 0);
-    const unused = total.map((t, i) => Math.max(0, t - used[i]));
+    const sortedSw = [...softwareData].sort((a, b) => (b['Annualized Cost'] || 0) - (a['Annualized Cost'] || 0)).slice(0, 10);
+    const names = sortedSw.map(d => d['Tool Name']);
+    const used = sortedSw.map(d => parseInt(d['Seats Used']) || 0);
+    const total = sortedSw.map(d => parseInt(d['Seats Purchased']) || 0);
 
     chartInstances['chartSwUtilization'] = new Chart(document.getElementById('chartSwUtilization'), {
         type: 'bar',
         data: {
             labels: names,
             datasets: [
-                { label: 'Used Assets', data: used, backgroundColor: '#16a34a' },
-                { label: 'Idle Capacity', data: unused, backgroundColor: '#e2e8f0' }
+                { label: 'Seats Used', data: used, backgroundColor: '#16a34a', borderRadius: 4 },
+                { label: 'Total Capacity', data: total, backgroundColor: '#e2e8f0', borderRadius: 4 }
             ]
         },
         options: {
             indexAxis: 'y',
             maintainAspectRatio: false,
-            scales: { x: { stacked: true }, y: { stacked: true } }
+            layout: { padding: { right: 50 } },
+            scales: {
+                x: { display: false },
+                y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11 } } }
+            },
+            plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } },
+                datalabels: {
+                    anchor: 'end',
+                    align: 'end',
+                    color: '#475569',
+                    font: { size: 10, weight: 'bold' },
+                    formatter: (value, context) => {
+                        const idx = context.dataIndex;
+                        if (context.datasetIndex === 0) return ''; // Only show on the second bar
+                        return used[idx] + ' / ' + total[idx];
+                    }
+                }
+            }
         }
     });
 }
